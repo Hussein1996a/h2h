@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>H2H - Smart Visual Puzzle</title>
+    <style>
+        :root {
+            --primary: #EC7D10;
+            --secondary: #1e272e;
+            --bg: #0d0d0d;
+            --text: #ffffff;
+            --correct: #27ae60; /* اللون الأخضر للمربعات الصحيحة */
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* انترو 3 ثواني */
+        #intro-screen {
+            position: fixed;
+            inset: 0;
+            background: #000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .worm { display: flex; gap: 10px; }
+        .dot {
+            width: 14px; height: 14px; background: var(--primary);
+            border-radius: 50%; animation: jump 0.6s infinite alternate;
+        }
+        .dot:nth-child(2) { animation-delay: 0.1s; }
+        .dot:nth-child(3) { animation-delay: 0.2s; }
+        @keyframes jump { from { transform: translateY(0); } to { transform: translateY(-15px); } }
+
+        .container {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            width: 90%;
+            max-width: 420px;
+            animation: fadeIn 0.5s ease;
+        }
+
+        h1.logo { font-size: 3.5rem; color: var(--primary); margin-bottom: 20px; text-shadow: 0 0 20px rgba(236,125,16,0.4); }
+
+        .btn {
+            background: var(--secondary);
+            color: white;
+            border: 2px solid var(--primary);
+            padding: 14px;
+            margin: 8px 0;
+            width: 100%;
+            border-radius: 12px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+        .btn:hover { background: var(--primary); transform: translateY(-2px); }
+
+        /* منطقة اللعبة */
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            padding: 12px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+
+        #puzzle-board {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 4px;
+            width: 350px;
+            height: 350px;
+            background: #222;
+            padding: 6px;
+            border-radius: 10px;
+        }
+
+        .tile {
+            width: 100%; height: 100%;
+            background-size: 350px 350px;
+            cursor: pointer;
+            border-radius: 4px;
+            border: 2px solid transparent;
+            transition: border 0.3s, box-shadow 0.3s;
+        }
+
+        /* الإشارة الخضراء للمربع الصحيح */
+        .tile.correct-position {
+            border-color: var(--correct);
+            box-shadow: inset 0 0 10px var(--correct);
+        }
+
+        .tile.empty { background: #000 !important; cursor: default; border: none; box-shadow: none; }
+
+        /* مودال الدعم */
+        .modal {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0,0,0,0.9); justify-content: center; align-items: center; z-index: 2000;
+        }
+        .modal-content {
+            background: #1a1a1a; padding: 30px; border-radius: 20px; 
+            border: 2px solid var(--primary); text-align: center; width: 80%;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        input, select { width: 100%; padding: 12px; margin: 10px 0; border-radius: 10px; border: none; background: #222; color: #fff; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div id="intro-screen">
+        <div class="worm"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+        <h2 style="margin-top:20px; color: var(--primary); letter-spacing: 5px;">H2H</h2>
+    </div>
+
+    <div id="main-menu" class="container">
+        <h1 class="logo">H2H</h1>
+        <button class="btn" onclick="showScreen('setup-screen')">دخول اللعبة</button>
+        <button class="btn" onclick="toggleModal(true)">اتصل مع الدعم</button>
+        <button class="btn" onclick="location.reload()">خروج</button>
+    </div>
+
+    <div id="setup-screen" class="container">
+        <h2 style="margin-bottom:15px;">بيانات المحترف</h2>
+        <input type="text" id="username" placeholder="اسمك المستعار">
+        <select id="game-time">
+            <option value="5">5 دقائق</option>
+            <option value="10">10 دقائق</option>
+            <option value="30">30 دقيقة</option>
+        </select>
+        <button class="btn" style="background: var(--correct); border:none;" onclick="startGame()">ابدأ التحدي</button>
+    </div>
+
+    <div id="game-screen" class="container">
+        <div class="stats">
+            <span id="player-display"></span>
+            <span style="color:var(--primary); font-weight:bold;">⏳ <span id="timer">00:00</span></span>
+        </div>
+        <div id="puzzle-board"></div>
+        <p style="font-size: 0.8rem; color: #777; margin-top: 10px;">تلميح: المربعات المحاطة باللون الأخضر في مكانها الصحيح!</p>
+        <button class="btn" style="margin-top: 10px; border-color: #e74c3c;" onclick="location.reload()">رجوع</button>
+    </div>
+
+    <div id="support-modal" class="modal">
+        <div class="modal-content">
+            <h3>دعم المطور</h3>
+            <p style="margin: 20px 0; color: #aaa;">hussein96asaad</p>
+            <a href="https://instagram.com/hussein96asaad" target="_blank" class="btn" style="background: linear-gradient(to right, #833ab4, #fd1d1d, #fcb045); text-decoration:none; display:block;">Instagram</a>
+            <button class="btn" style="background:transparent; margin-top:10px;" onclick="toggleModal(false)">إغلاق</button>
+        </div>
+    </div>
+
+    <script>
+        let tiles = [];
+        let emptyPos = 24;
+        let timer;
+        const size = 5;
+        const imgUrl = `https://picsum.photos/600/600?random=${Math.floor(Math.random()*999)}`;
+
+        // انترو 3 ثواني
+        setTimeout(() => {
+            document.getElementById('intro-screen').style.display = 'none';
+            showScreen('main-menu');
+        }, 3000);
+
+        function showScreen(id) {
+            document.querySelectorAll('.container').forEach(c => c.style.display = 'none');
+            document.getElementById(id).style.display = 'flex';
+        }
+
+        function toggleModal(show) {
+            document.getElementById('support-modal').style.display = show ? 'flex' : 'none';
+        }
+
+        function startGame() {
+            const name = document.getElementById('username').value || "لاعب H2H";
+            const mins = document.getElementById('game-time').value;
+            document.getElementById('player-display').innerText = "👤 " + name;
+            showScreen('game-screen');
+            initGame();
+            startTimer(mins * 60);
+        }
+
+        function initGame() {
+            tiles = Array.from({length: 25}, (_, i) => i);
+            shuffle();
+            render();
+        }
+
+        function shuffle() {
+            // بعثرة تضمن الحل
+            let moves = 0;
+            while(moves < 300) {
+                let neighbors = getNeighbors(emptyPos);
+                let move = neighbors[Math.floor(Math.random() * neighbors.length)];
+                [tiles[emptyPos], tiles[move]] = [tiles[move], tiles[emptyPos]];
+                emptyPos = move;
+                moves++;
+            }
+        }
+
+        function getNeighbors(pos) {
+            let n = [];
+            let r = Math.floor(pos/5), c = pos%5;
+            if(r>0) n.push(pos-5); if(r<4) n.push(pos+5);
+            if(c>0) n.push(pos-1); if(c<4) n.push(pos+1);
+            return n;
+        }
+
+        function render() {
+            const board = document.getElementById('puzzle-board');
+            board.innerHTML = '';
+            tiles.forEach((val, i) => {
+                const tile = document.createElement('div');
+                // التحقق إذا كان المربع في مكانه الصحيح (الرقم يطابق الفهرس)
+                const isCorrect = (val === i);
+                
+                tile.className = 'tile' + (val === 24 ? ' empty' : '') + (isCorrect ? ' correct-position' : '');
+                
+                if(val !== 24) {
+                    tile.style.backgroundImage = `url(${imgUrl})`;
+                    tile.style.backgroundPosition = `${(val % 5) * 25}% ${Math.floor(val / 5) * 25}%`;
+                }
+                
+                tile.onclick = () => move(i);
+                board.appendChild(tile);
+            });
+        }
+
+        function move(i) {
+            let neighbors = getNeighbors(i);
+            if(neighbors.includes(emptyPos)) {
+                [tiles[i], tiles[emptyPos]] = [tiles[emptyPos], tiles[i]];
+                emptyPos = i;
+                render();
+                checkWin();
+            }
+        }
+
+        function checkWin() {
+            if(tiles.every((v, i) => v === i)) {
+                clearInterval(timer);
+                setTimeout(() => {
+                    alert("مبروك! لقد أتممت بازل H2H بنجاح وربحت التحدي!");
+                    location.reload();
+                }, 500);
+            }
+        }
+
+        function startTimer(sec) {
+            timer = setInterval(() => {
+                let m = Math.floor(sec/60), s = sec%60;
+                document.getElementById('timer').innerText = `${m}:${s<10?'0':''}${s}`;
+                if(sec-- <= 0) {
+                    clearInterval(timer);
+                    alert("للأسف، انتهى الوقت! حاول مجدداً في H2H.");
+                    location.reload();
+                }
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
